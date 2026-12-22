@@ -134,4 +134,4 @@ Clone this repository into `extensions/plugin-storage-s3` of a Mailflare checkou
 
 ## License
 
-[AGPL-3.0-only](LICENSE). Service logos are trademarks of their owners.
+[MIT](LICENSE). Service logos are trademarks of their owners.
