@@ -10,6 +10,18 @@ type PutOptions = { httpMetadata?: B2HttpMetadata | Headers; customMetadata?: Re
 
 const META_PREFIX = "x-amz-meta-";
 
+/**
+ * A header is signed as text but may be sent as different bytes, so a value such as a file name with accents
+ * or a narrow space breaks the signature. Those are stored percent-encoded behind this marker.
+ */
+const ENCODED = "uri:";
+const encodeMetadata = (value: string) => (/^[\x20-\x7e]*$/.test(value) && !value.startsWith(ENCODED) ? value : `${ENCODED}${encodeURIComponent(value)}`);
+function decodeMetadata(value: string): string {
+	if (!value.startsWith(ENCODED)) return value;
+	try { return decodeURIComponent(value.slice(ENCODED.length)); }
+	catch { return value; }
+}
+
 /** The URL parser resolves `.` and `..` segments, so such a key would be sent as a different key. */
 function assertPlainKey(key: string) {
 	if (key.split("/").some((part) => part === "." || part === "..")) throw new Error("Object key has a . or .. segment");
@@ -40,7 +52,7 @@ async function toBuffer(value: PutValue): Promise<ArrayBuffer> {
 
 function readMetadata(headers: Headers): { httpMetadata: B2HttpMetadata; customMetadata: Record<string, string> } {
 	const customMetadata: Record<string, string> = {};
-	headers.forEach((value, name) => { if (name.startsWith(META_PREFIX)) customMetadata[name.slice(META_PREFIX.length)] = value; });
+	headers.forEach((value, name) => { if (name.startsWith(META_PREFIX)) customMetadata[name.slice(META_PREFIX.length)] = decodeMetadata(value); });
 	return {
 		httpMetadata: {
 			contentType: headers.get("content-type") ?? undefined,
@@ -111,7 +123,7 @@ export class B2Bucket {
 		if (http.contentType) headers["Content-Type"] = http.contentType;
 		if (http.contentDisposition) headers["Content-Disposition"] = http.contentDisposition;
 		if (http.cacheControl) headers["Cache-Control"] = http.cacheControl;
-		for (const [name, value] of Object.entries(options?.customMetadata ?? {})) headers[`${META_PREFIX}${name.toLowerCase()}`] = value;
+		for (const [name, value] of Object.entries(options?.customMetadata ?? {})) headers[`${META_PREFIX}${name.toLowerCase()}`] = encodeMetadata(value);
 		return headers;
 	}
 
